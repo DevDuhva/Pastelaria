@@ -1,140 +1,64 @@
-# 🥐 Pastelaria da Vila
+# Pastelaria da Vila
 
-Aplicativo mobile de uma pastelaria, feito para o projeto final da disciplina
-**Desenvolvimento para Dispositivos Móveis II – INFONET**.
+Aplicativo de cardápio e pedidos para a disciplina **Desenvolvimento para Dispositivos Móveis II – INFONET**.
 
-A ideia é simples: o app mostra o **cardápio** (produtos e preços) que vem de uma
-**API**, que por sua vez lê os dados de um **banco de dados**. Assim a gente
-conecta as três camadas: frontend, backend e banco.
+## Tecnologias
 
-## Tecnologias usadas
-
-| Camada | Tecnologia |
-| --- | --- |
-| Frontend | React Native (com Expo) |
-| Backend / API | Node.js + Express |
-| Banco de dados | SQLite (arquivo local, `pastelaria.db`) |
-
-## Estrutura do projeto
-
-```
-Pastelaria/
-├── backend/
-│   ├── package.json     # dependências do servidor
-│   ├── database.js      # cria o banco e a tabela de produtos
-│   ├── server.js        # rotas da API
-│   └── .gitignore
-└── frontend/
-    ├── App.js           # tela do cardápio
-    ├── app.json         # configurações do Expo
-    ├── index.js         # arquivo de entrada
-    ├── assets/          # ícones do app
-    └── .gitignore
-```
+- **App:** JavaScript, React Native e Expo.
+- **API:** Node.js e Express.
+- **Banco:** SQLite, acessado com `better-sqlite3`.
 
 ## Como rodar
 
-### 1. Backend (API)
+No terminal do backend, com Node.js 22 ou mais recente:
 
-Precisa ter o **Node.js 22 ou mais novo** instalado.
-
-```bash
+```sh
 cd backend
 npm install
 npm start
 ```
 
-Se tudo der certo, aparece no terminal:
+Em outro terminal, na pasta `frontend`:
 
-```
-API da pastelaria rodando em http://localhost:3000
-```
-
-Para testar no navegador, acesse **http://localhost:3000/produtos**.
-Você deve ver a lista de produtos em JSON.
-
-> Na primeira vez, o arquivo `pastelaria.db` é criado automaticamente com
-> alguns produtos de exemplo.
-
-### 2. Descobrir o IP da máquina
-
-Para o celular conseguir falar com a API, os dois precisam estar na **mesma
-rede Wi-Fi** e o app precisa saber o IP do computador.
-
-No Windows, abra o terminal e digite:
-
-```bash
-ipconfig
-```
-
-Procure por **IPv4** (algo como `192.168.1.10`). Anote esse número.
-
-### 3. Frontend (app)
-
-```bash
+```sh
 cd frontend
 npm install
 npm start
 ```
 
-Vai aparecer um QR Code no terminal. Instale o app **Expo Go** no celular e
-escaneie o QR Code.
+No celular físico, conecte o celular e o computador à mesma rede Wi-Fi. Crie um arquivo `.env.local` na pasta `frontend` e coloque o IPv4 do computador, que pode ser consultado com `ipconfig`:
 
-**Antes de rodar**, abra o arquivo `frontend/App.js` e troque a linha do IP:
-
-```js
-const API_URL = 'http://192.168.1.10:3000/produtos'; // <- coloque SEU IP aqui
+```dotenv
+EXPO_PUBLIC_API_URL=http://192.168.1.10:3000
 ```
 
-Dicas:
-- **Celular físico:** use o IP da máquina (`192.168.x.x`).
-- **Emulador Android:** use `http://10.0.2.2:3000/produtos`.
-- **Simulador iOS (Mac):** `http://localhost:3000/produtos` funciona.
-- Se o Windows perguntar, **permita o Node.js no firewall** (marque as
-  redes privadas).
+Reinicie o Expo após mudar o endereço e escaneie o QR Code com o Expo Go. O app usa `10.0.2.2:3000` por padrão no emulador Android e `localhost:3000` no simulador iOS.
 
-## Rotas da API
+## Roteiro de demonstração
 
-| Método | Rota | O que faz |
-| --- | --- | --- |
-| GET | `/produtos` | Lista todos os produtos |
-| GET | `/produtos/:id` | Busca um produto pelo id |
-| POST | `/produtos` | Cadastra um produto novo |
-| PUT | `/produtos/:id` | Atualiza um produto |
-| DELETE | `/produtos/:id` | Apaga um produto |
+1. Crie uma conta com nome, e-mail e senha de pelo menos seis caracteres.
+2. Busque por **queijo** ou **cafe** para filtrar o cardápio. A busca aceita termos sem acentos.
+3. Abra os detalhes de um produto, adicione ao carrinho e ajuste a quantidade.
+4. No carrinho, crie o pedido. Em **Pedidos**, ele aparece com o status **Pendente**.
+5. Toque em **Simular pagamento** para mudar o status para **Pago**. A operação não faz cobrança.
+6. Demonstre o gerenciamento com **Novo produto** e, na tela **Detalhes**, com **Editar** e **Excluir**. Neste projeto de demonstração, qualquer conta cadastrada pode gerenciar o cardápio.
 
-Exemplo de produto que pode ser enviado no POST:
+O banco recebe seis produtos de exemplo na inicialização. Contas, pedidos e status ficam salvos no SQLite. Ao abrir o app novamente, entre com a mesma conta para consultar os pedidos.
 
-```json
-{
-  "nome": "Pastel de palmito",
-  "descricao": "Palmito com cebola e tomate",
-  "preco": 8.5
-}
-```
+## Rotas
 
-## O que já está pronto (apresentação parcial)
+| Método e rota | Função |
+| --- | --- |
+| `POST /cadastro`, `POST /login`, `POST /logout` | Conta e sessão |
+| `GET /produtos`, `GET /produtos/:id` | Consultar o cardápio |
+| `POST /produtos`, `PUT /produtos/:id`, `DELETE /produtos/:id` | Gerenciar produtos |
+| `GET /pedidos`, `POST /pedidos` | Consultar e criar pedidos |
+| `PATCH /pedidos/:id/pagar` | Confirmar o pagamento simulado |
 
-- ✅ Banco de dados criado com produtos de exemplo
-- ✅ API funcionando com as rotas de listar, criar, editar e apagar
-- ✅ App React Native mostrando o cardápio, com loading e mensagem de erro
-- ✅ Frontend conversando com o backend de verdade
+O logout, o gerenciamento de produtos e as rotas de pedidos exigem o token retornado pelo cadastro ou login no cabeçalho `Authorization: Bearer <token>`.
 
-## Próximos passos (apresentação final)
+## Como explicar o código na apresentação
 
-- [ ] Tela para cadastrar novos produtos pelo app (usando o POST)
-- [ ] Botão para editar e apagar produtos
-- [ ] Tela de detalhes do produto
-- [ ] Melhorar o visual / colocar imagens dos produtos
-
-## Como entregar no GitHub
-
-O projeto já é um repositório Git. Coloque as alterações e envie:
-
-```bash
-git add .
-git commit -m "Esqueleto do projeto: API e app do cardápio"
-git push origin main
-```
-
-Depois é só copiar o link do repositório e entregar junto com este README.
+- **Pesquisa.** Em `frontend/App.js`, o app compara o que foi digitado com o nome e a descrição de cada produto. A lista mostra os que contêm o termo.
+- **Carrinho.** O app guarda uma quantidade para cada ID de produto. Os botões de mais e menos atualizam essa quantidade. Quando chega a zero, o item sai do carrinho.
+- **Pagamento simulado.** Em `backend/orders.js`, a API verifica a conta do pedido e usa um `UPDATE` do SQLite para trocar o status de pendente para pago. O app mostra o status que a API retorna.

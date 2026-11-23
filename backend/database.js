@@ -5,7 +5,7 @@
 const Database = require('better-sqlite3');
 
 // Abre o arquivo do banco (se não existir, o SQLite cria um)
-const db = new Database('pastelaria.db');
+const db = new Database(process.env.PASTELARIA_DB || require('node:path').join(__dirname, 'pastelaria.db'));
 
 // Cria a tabela de produtos, caso ela ainda não exista
 db.exec(`
@@ -21,7 +21,10 @@ db.exec(`
 // Isso evita que o app abra com a tela em branco na primeira vez.
 const total = db.prepare('SELECT COUNT(*) AS quantidade FROM produtos').get().quantidade;
 
-if (total === 0) {
+db.exec('CREATE TABLE IF NOT EXISTS configuracao (chave TEXT PRIMARY KEY)');
+const seed = db.transaction(() => {
+  const marker = db.prepare("INSERT OR IGNORE INTO configuracao VALUES ('cardapio_inicial')").run();
+  if (!marker.changes || total > 0) return;
   const inserir = db.prepare(
     'INSERT INTO produtos (nome, descricao, preco) VALUES (?, ?, ?)'
   );
@@ -32,6 +35,8 @@ if (total === 0) {
   inserir.run('Pastel de chocolate', 'Chocolate derretido', 9.5);
   inserir.run('Café expresso', 'Café forte em xícara pequena', 4.0);
   inserir.run('Suco de laranja', 'Suco natural 300ml', 7.5);
-}
+});
+
+seed.immediate();
 
 module.exports = db;
