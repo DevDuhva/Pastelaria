@@ -10,17 +10,22 @@ const API_URL = (process.env.EXPO_PUBLIC_API_URL ||
 const contaVazia = { nome: '', email: '', senha: '' };
 const produtoVazio = { nome: '', descricao: '', preco: '' };
 
-// 850 centavos -> "R$ 8,50"
+// Formata dinheiro: 850 centavos -> "R$ 8,50".
+// Usada no cardápio, no carrinho, no total e nos pedidos.
 function money(centavos) {
   return 'R$ ' + (centavos / 100).toFixed(2).replace('.', ',');
 }
 
-// Tira os acentos para a busca achar "cafe" quando o produto é "Café"
+// Tira os acentos e deixa minúsculo, para a busca achar "cafe" em "Café".
+// Usada na função que filtra os produtos (linha do `filtered`).
 function normalize(texto) {
   return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-// Função usada para chamar a API
+// Faz as chamadas à API. Todas as telas usam esta função (login, produtos, pedidos...).
+// Parâmetros: rota (ex: '/produtos') e opções: method, token e body.
+// Ela monta os cabeçalhos, chama o fetch e converte a resposta em JSON.
+// Se der erro, cria um Error com a mensagem da API e guarda o status (ex: 401).
 async function request(rota, opcoes = {}) {
   const metodo = opcoes.method || 'GET';
   const token = opcoes.token;
@@ -48,7 +53,10 @@ async function request(rota, opcoes = {}) {
   return dados;
 }
 
-// Botão, campo e crachá de preço: usados em várias telas
+// Botão reaproveitado em todas as telas.
+// O `style` recebe uma função: o React Native chama ela com { pressed } e
+// devolve uma lista de estilos. O && inclui um estilo só quando a condição é verdadeira.
+// Exemplo: pressionou ou está desabilitado -> fica opaco (styles.buttonDisabled).
 function Button({ title, onPress, secondary, disabled }) {
   return (
     <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [
@@ -61,6 +69,9 @@ function Button({ title, onPress, secondary, disabled }) {
   );
 }
 
+// Campo de texto com etiqueta em cima.
+// Os "...props" pega tudo que quem chama passou (value, onChangeText, secureTextEntry...)
+// e repassa direto para o TextInput, sem precisar escrever cada um aqui.
 function Field({ label, ...props }) {
   return (
     <View style={styles.field}>
@@ -106,6 +117,11 @@ export default function App() {
   }
 
   // Trava os botões e mostra o erro caso a operação dê errado
+  // Envolve as ações que chamam a API (salvar, excluir, criar pedido, pagar...).
+  // Serve para travar os botões enquanto salva (busy) e mostrar erros na tela.
+  // Quem chama passa uma função: perform(async () => { ... }).
+  // O "finally" sempre destrava, mesmo se der erro.
+  // Se o erro for 401 (sessão expirada), desloga e volta pro login.
   async function perform(action) {
     if (busy) return;
     setNotice('');
@@ -120,7 +136,10 @@ export default function App() {
     }
   }
 
-  // Ao abrir o cardápio ou os pedidos, busca os dados na API
+  // Sempre que a tela vira "menu" ou "orders", busca os dados na API.
+  // O [session, screen] no fim são as "dependências": quando um desses muda, o efeito roda de novo.
+  // A variável "ativo" evita atualizar a tela se o usuário já saiu dela antes da resposta chegar.
+  // O return no final é a "limpeza": avisa que a tela foi fechada.
   useEffect(() => {
     if (!session || (screen !== 'menu' && screen !== 'orders')) return;
     let ativo = true;
@@ -145,7 +164,11 @@ export default function App() {
     return () => { ativo = false; };
   }, [session, screen]);
 
-  // Carrinho: itens, quantidade total e valor total (em centavos)
+  // Valores calculados a partir dos estados (se recalculam sozinhos quando algo muda).
+  // itensCarrinho: pega só os produtos que têm quantidade maior que zero no carrinho.
+  // idsIndisponiveis: itens do carrinho cujo produto foi apagado do cardápio.
+  // count: soma as quantidades (aparece no botão "Carrinho (n)").
+  // total: soma preço × quantidade, tudo em centavos para não errar a conta.
   const itensCarrinho = products.filter(item => cart[item.id]);
   const idsIndisponiveis = Object.keys(cart).filter(id => !products.some(p => String(p.id) === id));
   const count = Object.values(cart).reduce((soma, qtd) => soma + qtd, 0);
@@ -155,6 +178,11 @@ export default function App() {
   const termo = normalize(query.trim());
   const filtered = products.filter(p => normalize(p.nome + ' ' + (p.descricao || '')).includes(termo));
 
+  // Muda a quantidade de um item do carrinho (+1 ou -1).
+  // Usada nos botões "Adicionar" e nos "−"/"+" do carrinho.
+  // O setCart recebe uma função com o valor anterior: { ...anterior } faz uma cópia,
+  // porque nunca se deve mudar o estado diretamente no React.
+  // Se a quantidade chega a zero, a linha do produto é apagada do carrinho.
   function alterarQuantidade(id, delta) {
     setCart(anterior => {
       const atualizado = { ...anterior };
@@ -179,6 +207,9 @@ export default function App() {
     navigate('form');
   }
 
+  // Salva o produto: decide entre POST (novo) e PUT (editar) conforme "selected".
+  // Chamada pelo botão "Salvar produto" do formulário.
+  // A regex /^\d+(\.\d{1,2})?$/ confere se o preço é um número com até 2 casas decimais.
   function saveProduct() {
     perform(async () => {
       const preco = form.preco.trim().replace(',', '.');
@@ -190,6 +221,9 @@ export default function App() {
     });
   }
 
+  // Transforma o carrinho num pedido e envia para a API.
+  // Chamada pelo botão "Criar pedido". O app manda só ID e quantidade;
+  // quem calcula o preço é a API (busca no banco). Depois limpa o carrinho.
   function criarPedido() {
     perform(async () => {
       // A API usa os IDs e as quantidades para calcular o total
@@ -201,6 +235,9 @@ export default function App() {
     });
   }
 
+  // Muda o status do pedido para "pago" na API (simulação, não cobra nada).
+  // Chamada pelo botão "Simular pagamento" na tela de pedidos.
+  // O map troca só o pedido que mudou, mantendo os outros da lista do jeito que estão.
   function simularPagamento(id) {
     perform(async () => {
       const pago = await request('/pedidos/' + id + '/pagar', { method: 'PATCH', token: session.token });

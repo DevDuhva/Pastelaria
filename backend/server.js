@@ -9,8 +9,11 @@ app.use(cors());
 app.use(express.json());
 
 // ------------------------------------------------------------------
-// Função que verifica se o usuário está logado
-// (nas rotas que precisam de conta, a gente chama ela no meio do caminho)
+// "Porteiro" das rotas protegidas.
+// Como usar: colocar usuarioLogado no meio da rota, antes da função final.
+// Exemplo: app.post('/produtos', usuarioLogado, (req, res) => { ... })
+// Ele checa o token; se estiver ok, guarda req.usuarioId e chama next() para
+// a rota continuar. Se não estiver, responde 401 e a rota nem chega a rodar.
 // ------------------------------------------------------------------
 function usuarioLogado(req, res, next) {
   // O app manda o token assim: Authorization: Bearer abc123...
@@ -27,7 +30,9 @@ function usuarioLogado(req, res, next) {
   next();
 }
 
-// Gera um token aleatório e salva a sessão do usuário
+// Gera o "crachá" do login: um texto aleatório (token) salvo na tabela sessoes.
+// Chamada no cadastro e no login. O token volta para o app, que o envia em
+// todas as requisições protegidas dentro do cabeçalho Authorization.
 function criarSessao(id) {
   const token = crypto.randomBytes(16).toString('hex');
   db.prepare('INSERT INTO sessoes (token, usuario_id) VALUES (?, ?)').run(token, id);
@@ -52,10 +57,11 @@ app.post('/cadastro', (req, res) => {
   }
 
   // Em um sistema real a senha nunca seria salva assim.
-  // Aqui é só um projeto de aula, para manter o código simples.
+ 
   const resultado = db.prepare('INSERT INTO usuarios (nome, email, senha) VALUES (?, ?, ?)')
     .run(nome, email, senha);
 
+  // lastInsertRowid é o id que o banco gerou automaticamente para esse novo usuário.
   const id = resultado.lastInsertRowid;
   res.status(201).json({
     usuario: { id, nome, email },
@@ -125,6 +131,7 @@ app.put('/produtos/:id', usuarioLogado, (req, res) => {
     'UPDATE produtos SET nome = ?, descricao = ?, preco = ? WHERE id = ?'
   ).run(nome, descricao, preco, req.params.id);
 
+  // "changes" diz quantas linhas foram alteradas. Se for 0, o id não existia.
   if (!resultado.changes) {
     return res.status(404).json({ mensagem: 'Produto não encontrado.' });
   }
@@ -152,7 +159,9 @@ app.get('/pedidos', usuarioLogado, (req, res) => {
 
   const buscarItens = db.prepare('SELECT * FROM itens_pedido WHERE pedido_id = ?');
 
-  // Para cada pedido, busca os itens dele
+  // O map percorre os pedidos e monta um objeto novo para cada um.
+  // "...pedido" copia os dados do pedido e acrescenta o campo "itens" com os produtos dele.
+  // É o que o app precisa para mostrar "2 × Pastel de queijo" dentro do pedido.
   const resultado = pedidos.map(pedido => ({
     ...pedido,
     itens: buscarItens.all(pedido.id),
@@ -180,6 +189,8 @@ app.post('/pedidos', usuarioLogado, (req, res) => {
       return res.status(404).json({ mensagem: 'Um produto do carrinho não existe mais.' });
     }
 
+    // Guardar em centavos (inteiro) evita erro de arredondamento com decimais.
+    // R$ 8,50 vira 850; o app só formata de novo na hora de mostrar.
     const centavos = Math.round(produto.preco * 100);
     total += centavos * item.quantidade;
 
@@ -191,7 +202,9 @@ app.post('/pedidos', usuarioLogado, (req, res) => {
     });
   }
 
-  // Grava o pedido e depois grava os itens dele
+  // Grava o pedido e depois grava os itens dele.
+  // São duas tabelas diferentes: "pedidos" (o resumo) e "itens_pedido" (cada produto).
+  // O id do pedido recém-criado serve para ligar os itens a ele.
   const pedido = db.prepare('INSERT INTO pedidos (usuario_id, total_centavos) VALUES (?, ?)')
     .run(req.usuarioId, total);
   const id = pedido.lastInsertRowid;
@@ -215,6 +228,7 @@ app.post('/pedidos', usuarioLogado, (req, res) => {
 
 // Simular pagamento de um pedido
 app.patch('/pedidos/:id/pagar', usuarioLogado, (req, res) => {
+  // O "AND usuario_id = ?" garante que a pessoa só consiga pagar os PRÓPRIOS pedidos.
   db.prepare("UPDATE pedidos SET status = 'pago' WHERE id = ? AND usuario_id = ?")
     .run(req.params.id, req.usuarioId);
 
@@ -232,6 +246,8 @@ app.patch('/pedidos/:id/pagar', usuarioLogado, (req, res) => {
 // ------------------------------------------------------------------
 // Inicia o servidor
 // ------------------------------------------------------------------
+// O '0.0.0.0' faz o servidor escutar na rede, não só no localhost.
+// Sem isso o celular não conseguiria acessar a API pelo IP do computador.
 app.listen(3000, '0.0.0.0', () => {
   console.log('API da pastelaria rodando em http://localhost:3000');
 });

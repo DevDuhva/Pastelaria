@@ -5,7 +5,8 @@
 const { DatabaseSync } = require('node:sqlite');
 const db = new DatabaseSync('pastelaria.db');
 
-// Cria as tabelas se elas ainda não existirem
+// db.exec executa vários comandos SQL de uma vez.
+// O "IF NOT EXISTS" faz só criar se a tabela não existir, então reiniciar não apaga nada.
 db.exec(`
   CREATE TABLE IF NOT EXISTS produtos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,12 +44,18 @@ db.exec(`
   );
 `);
 
-// Se o cardápio estiver vazio, coloca alguns produtos para começar
+// Padrão usado em todo o backend:
+//   db.prepare(sql)  -> prepara o comando (os "?" são espaços para valores)
+//   .get()    -> traz UMA linha (ex: contar produtos)
+//   .all()    -> traz VÁRIAS linhas (ex: listar produtos)
+//   .run(...) -> executa e grava (INSERT/UPDATE/DELETE)
+// Contamos os produtos: se o cardápio estiver vazio, colocamos os exemplos.
 const quantidade = db.prepare('SELECT COUNT(*) AS total FROM produtos').get().total;
 
 if (quantidade === 0) {
   const inserir = db.prepare('INSERT INTO produtos (nome, descricao, preco) VALUES (?, ?, ?)');
 
+  // Cada .run() preenche os três "?" com os valores do produto.
   inserir.run('Pastel de carne', 'Carne moída, cebola e azeitona', 8.0);
   inserir.run('Pastel de queijo', 'Queijo muçarela', 7.0);
   inserir.run('Pastel de frango', 'Frango desfiado com catupiry', 9.0);
